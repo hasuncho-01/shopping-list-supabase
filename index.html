@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>장보기 목록</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --ground:    #1b3a2d;
+      --surface:   #22473a;
+      --surface-2: #2a5446;
+      --text:      #f0ead6;
+      --text-muted:#8fb09a;
+      --accent:    #d4e84a;
+      --accent-dim:#a8bc34;
+      --danger:    #e8634a;
+      --radius:    12px;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      background-color: var(--ground);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 16px 80px;
+      min-height: 100%;
+    }
+
+    /* ── Header ── */
+    .header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+
+    .header-eyebrow {
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .header-title {
+      font-family: 'DM Sans', sans-serif;
+      font-size: clamp(32px, 6vw, 48px);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      color: var(--text);
+    }
+
+    .header-count {
+      font-family: 'Space Mono', monospace;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 10px;
+    }
+
+    .header-count span {
+      color: var(--accent);
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      width: 100%;
+      max-width: 480px;
+      overflow: hidden;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.35);
+    }
+
+    /* ── Add form ── */
+    .add-form {
+      display: flex;
+      gap: 0;
+      padding: 16px;
+      border-bottom: 1px solid var(--surface-2);
+    }
+
+    .add-input {
+      flex: 1;
+      background: var(--surface-2);
+      border: 1px solid transparent;
+      border-radius: 8px 0 0 8px;
+      padding: 12px 16px;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .add-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .add-input:focus {
+      border-color: var(--accent);
+    }
+
+    .add-btn {
+      background: var(--accent);
+      color: var(--ground);
+      border: none;
+      border-radius: 0 8px 8px 0;
+      padding: 12px 20px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 22px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      line-height: 1;
+    }
+
+    .add-btn:hover { background: var(--accent-dim); }
+    .add-btn:active { transform: scale(0.96); }
+
+    /* ── List ── */
+    .list {
+      list-style: none;
+      min-height: 60px;
+    }
+
+    /* ── Empty state ── */
+    .empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 48px 24px;
+      gap: 8px;
+      color: var(--text-muted);
+    }
+
+    .empty-icon {
+      font-size: 36px;
+      margin-bottom: 4px;
+    }
+
+    .empty-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 13px;
+      letter-spacing: 0.05em;
+    }
+
+    .empty-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      opacity: 0.6;
+    }
+
+    /* ── Item ── */
+    .item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--surface-2);
+      cursor: default;
+      transition: background 0.15s;
+      animation: slide-in 0.22s ease;
+    }
+
+    .item:last-child { border-bottom: none; }
+    .item:hover { background: rgba(255,255,255,0.03); }
+
+    @keyframes slide-in {
+      from { opacity: 0; transform: translateY(-8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fade-out {
+      from { opacity: 1; transform: translateX(0);    max-height: 60px; }
+      to   { opacity: 0; transform: translateX(20px); max-height: 0;    padding: 0 16px; }
+    }
+
+    .item.removing {
+      animation: fade-out 0.22s ease forwards;
+      overflow: hidden;
+    }
+
+    /* ── Checkbox ── */
+    .checkbox {
+      flex-shrink: 0;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid var(--text-muted);
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 0.15s, background 0.15s;
+      position: relative;
+    }
+
+    .checkbox:hover {
+      border-color: var(--accent);
+    }
+
+    .checkbox.checked {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .checkbox.checked::after {
+      content: '';
+      display: block;
+      width: 6px;
+      height: 10px;
+      border-right: 2.5px solid var(--ground);
+      border-bottom: 2.5px solid var(--ground);
+      transform: rotate(40deg) translateY(-1px);
+    }
+
+    /* ── Item text ── */
+    .item-text {
+      flex: 1;
+      font-family: 'Space Mono', monospace;
+      font-size: 14px;
+      line-height: 1.4;
+      color: var(--text);
+      word-break: break-word;
+      position: relative;
+      transition: color 0.2s;
+    }
+
+    /* The aesthetic risk: thick lime marker stroke over checked items */
+    .item-text::after {
+      content: '';
+      position: absolute;
+      left: -4px;
+      right: -4px;
+      top: 50%;
+      height: 3px;
+      background: var(--accent);
+      border-radius: 2px;
+      transform: scaleX(0) translateY(-50%);
+      transform-origin: left center;
+      transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .item.checked .item-text {
+      color: var(--text-muted);
+    }
+
+    .item.checked .item-text::after {
+      transform: scaleX(1) translateY(-50%);
+    }
+
+    /* ── Delete button ── */
+    .delete-btn {
+      flex-shrink: 0;
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+      font-size: 16px;
+      line-height: 1;
+      opacity: 0;
+      transition: opacity 0.15s, color 0.15s, background 0.15s;
+    }
+
+    .item:hover .delete-btn { opacity: 1; }
+    .delete-btn:hover {
+      color: var(--danger);
+      background: rgba(232, 99, 74, 0.12);
+    }
+
+    /* ── Footer ── */
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-top: 1px solid var(--surface-2);
+    }
+
+    .footer-label {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .clear-btn {
+      background: none;
+      border: 1px solid var(--surface-2);
+      border-radius: 6px;
+      color: var(--text-muted);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 12px;
+      padding: 5px 10px;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+
+    .clear-btn:hover {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .footer-hidden { display: none; }
+
+    /* ── Reduced motion ── */
+    @media (prefers-reduced-motion: reduce) {
+      .item, .item.removing, .item-text::after {
+        animation: none;
+        transition: none;
+      }
+    }
+
+    /* ── Loading indicator ── */
+    .loading-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: var(--accent);
+      transform-origin: left;
+      transform: scaleX(0);
+      transition: transform 0.3s ease, opacity 0.3s ease;
+      opacity: 0;
+      z-index: 100;
+    }
+    .loading-bar.active {
+      transform: scaleX(0.7);
+      opacity: 1;
+    }
+    .loading-bar.done {
+      transform: scaleX(1);
+      opacity: 0;
+    }
+
+    /* ── Disabled state during async ops ── */
+    .card.busy { pointer-events: none; opacity: 0.8; }
+  </style>
+</head>
+<body>
+  <div class="loading-bar" id="loading-bar"></div>
+
+  <header class="header">
+    <p class="header-eyebrow">오늘의 장보기</p>
+    <h1 class="header-title">Shopping List</h1>
+    <p class="header-count" id="count-label">항목 없음</p>
+  </header>
+
+  <main class="card" role="main">
+    <form class="add-form" id="add-form" onsubmit="addItem(event)">
+      <input
+        class="add-input"
+        id="add-input"
+        type="text"
+        placeholder="항목 입력 후 Enter"
+        autocomplete="off"
+        maxlength="80"
+        aria-label="새 항목 입력"
+      />
+      <button class="add-btn" type="submit" aria-label="추가">+</button>
+    </form>
+
+    <ul class="list" id="list" aria-label="장보기 목록"></ul>
+
+    <div class="footer footer-hidden" id="footer">
+      <span class="footer-label" id="footer-label"></span>
+      <button class="clear-btn" id="clear-btn" onclick="clearChecked()">완료 항목 삭제</button>
+    </div>
+  </main>
+
+  <script>
+    const SUPABASE_URL = 'https://hlgqlfltzmuofaedyevu.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_-CP8bzuDXvbCONZMlIp6sw_gnml5xYX';
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let items = [];
+
+    // ── Loading bar ──
+    const loadingBar = document.getElementById('loading-bar');
+    function startLoading() {
+      loadingBar.className = 'loading-bar active';
+      document.querySelector('.card').classList.add('busy');
+    }
+    function stopLoading() {
+      loadingBar.className = 'loading-bar done';
+      document.querySelector('.card').classList.remove('busy');
+      setTimeout(() => { loadingBar.className = 'loading-bar'; }, 300);
+    }
+
+    // ── Fetch all items from Supabase ──
+    async function loadItems() {
+      startLoading();
+      const { data, error } = await db
+        .from('shopping_items')
+        .select('*')
+        .order('created_at', { ascending: false });
+      stopLoading();
+      if (error) { console.error(error); return; }
+      items = data;
+      render();
+    }
+
+    function render() {
+      const list        = document.getElementById('list');
+      const footer      = document.getElementById('footer');
+      const countEl     = document.getElementById('count-label');
+      const footerLabel = document.getElementById('footer-label');
+
+      const total     = items.length;
+      const checked   = items.filter(i => i.checked).length;
+      const remaining = total - checked;
+
+      if (total === 0) {
+        countEl.innerHTML = '항목 없음';
+      } else {
+        countEl.innerHTML = `<span>${remaining}</span>개 남음 · 총 ${total}개`;
+      }
+
+      if (total > 0) {
+        footer.classList.remove('footer-hidden');
+        footerLabel.textContent = checked > 0 ? `${checked}개 완료` : '완료 항목 없음';
+        document.getElementById('clear-btn').style.display = checked > 0 ? '' : 'none';
+      } else {
+        footer.classList.add('footer-hidden');
+      }
+
+      list.innerHTML = '';
+
+      if (total === 0) {
+        list.innerHTML = `
+          <li class="empty" role="status">
+            <span class="empty-icon">🛒</span>
+            <span class="empty-label">목록이 비어 있어요</span>
+            <span class="empty-hint">위에서 항목을 추가해보세요</span>
+          </li>`;
+        return;
+      }
+
+      const sorted = [
+        ...items.filter(i => !i.checked),
+        ...items.filter(i =>  i.checked),
+      ];
+
+      sorted.forEach(item => {
+        const li = document.createElement('li');
+        li.className = 'item' + (item.checked ? ' checked' : '');
+        li.dataset.id = item.id;
+        li.innerHTML = `
+          <button
+            class="checkbox${item.checked ? ' checked' : ''}"
+            onclick="toggleItem('${item.id}')"
+            aria-label="${item.checked ? '체크 해제' : '완료로 표시'}: ${escapeHtml(item.text)}"
+          ></button>
+          <span class="item-text">${escapeHtml(item.text)}</span>
+          <button
+            class="delete-btn"
+            onclick="removeItem('${item.id}')"
+            aria-label="삭제: ${escapeHtml(item.text)}"
+          >✕</button>
+        `;
+        list.appendChild(li);
+      });
+    }
+
+    async function addItem(e) {
+      e.preventDefault();
+      const input = document.getElementById('add-input');
+      const text  = input.value.trim();
+      if (!text) return;
+
+      const newItem = {
+        id: Date.now().toString(),
+        text,
+        checked: false,
+      };
+
+      // Optimistic update
+      items.unshift(newItem);
+      render();
+      input.value = '';
+      input.focus();
+
+      const { error } = await db.from('shopping_items').insert(newItem);
+      if (error) {
+        console.error(error);
+        items = items.filter(i => i.id !== newItem.id);
+        render();
+      }
+    }
+
+    async function toggleItem(id) {
+      const item = items.find(i => i.id === id);
+      if (!item) return;
+
+      // Optimistic update
+      item.checked = !item.checked;
+      render();
+
+      const { error } = await db
+        .from('shopping_items')
+        .update({ checked: item.checked })
+        .eq('id', id);
+      if (error) {
+        console.error(error);
+        item.checked = !item.checked;
+        render();
+      }
+    }
+
+    function removeItem(id) {
+      const li = document.querySelector(`.item[data-id="${id}"]`);
+      if (!li) return;
+      li.classList.add('removing');
+      li.addEventListener('animationend', async () => {
+        items = items.filter(i => i.id !== id);
+        render();
+        const { error } = await db.from('shopping_items').delete().eq('id', id);
+        if (error) {
+          console.error(error);
+          await loadItems();
+        }
+      }, { once: true });
+    }
+
+    async function clearChecked() {
+      const toRemove = items.filter(i => i.checked).map(i => i.id);
+      if (toRemove.length === 0) return;
+
+      let done = 0;
+      toRemove.forEach(id => {
+        const li = document.querySelector(`.item[data-id="${id}"]`);
+        if (li) {
+          li.classList.add('removing');
+          li.addEventListener('animationend', () => {
+            done++;
+            if (done === toRemove.length) {
+              items = items.filter(i => !i.checked);
+              render();
+            }
+          }, { once: true });
+        }
+      });
+
+      const { error } = await db
+        .from('shopping_items')
+        .delete()
+        .in('id', toRemove);
+      if (error) {
+        console.error(error);
+        await loadItems();
+      }
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    loadItems();
+  </script>
+</body>
+</html>
